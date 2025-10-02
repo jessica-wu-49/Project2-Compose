@@ -1,0 +1,55 @@
+version: "3.8"
+
+networks:
+  jenkins_net:
+    driver: bridge  # Isolated network for Jenkins and DinD communication
+
+services:
+  dind:
+    image: docker:24-dind
+    container_name: docker-dind
+    privileged: true  # Required for Docker daemon inside container
+    environment:
+      - DOCKER_TLS_CERTDIR=/certs  # Enable TLS for secure Docker API
+    volumes:
+      - docker-data:/var/lib/docker       # Persist Docker images/layers
+      - docker-certs-ca:/certs/ca         # CA certificates for TLS
+      - docker-certs-client:/certs/client # Client certificates for Jenkins
+    networks:
+      jenkins_net:
+        aliases:
+          - docker  # Alias for Jenkins to access Docker daemon
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep dockerd >/dev/null || exit 1"]  # Check if Docker daemon is running
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  jenkins:
+    image: jenkins/jenkins:lts-jdk11
+    container_name: jenkins
+    user: root  # Allows Jenkins to run Docker commands
+    depends_on:
+      dind:
+        condition: service_healthy  # Wait for DinD to be ready
+    environment:
+      - DOCKER_HOST=tcp://docker:2376  # Connect to DinD
+      - DOCKER_CERT_PATH=/certs/client  # TLS client certs path
+      - DOCKER_TLS_VERIFY=1             # Enforce TLS
+      - JAVA_OPTS=-Djava.awt.headless=true
+    volumes:
+      - jenkins_home:/var/jenkins_home         # Persist Jenkins configuration and jobs
+      - docker-certs-client:/certs/client:ro   # Mount DinD client certificates
+      - /usr/bin/docker:/usr/bin/docker        # Use host Docker CLI
+    networks:
+      - jenkins_net
+    ports:
+      - "8080:8080"    # Jenkins Web UI
+      - "50000:50000"  # Agent communication
+
+volumes:
+  jenkins_home:       # Jenkins configuration/jobs/plugins
+  docker-data:        # Docker image layers cache
+  docker-certs-ca:    # DinD CA certificates
+  docker-certs-client: # DinD client certificates
+

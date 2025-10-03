@@ -41,7 +41,7 @@ services:
       - jenkins_home:/var/jenkins_home         # Persist Jenkins configuration and jobs
       - docker-certs-client:/certs/client:ro   # Mount DinD client certificates
       - /usr/bin/docker:/usr/bin/docker        # Use host Docker CLI
-      - /home/xiaohuan_wu/.ssh/jenkins:/var/jenkins_home/.ssh:ro
+      - /home/xiaohuan_wu/.ssh:/var/jenkins_home/.ssh:rw
     networks:
       - jenkins_net
     ports:
